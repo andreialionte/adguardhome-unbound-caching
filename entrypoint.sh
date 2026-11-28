@@ -102,6 +102,7 @@ KEYDB_CMD="keydb-server /config/keydb/keydb.conf \
 # Security
 [ -n "${KEYDB_PASSWORD:-}" ] && KEYDB_CMD="${KEYDB_CMD} --requirepass ${KEYDB_PASSWORD}"
 [ "${KEYDB_TLS_ENABLED:-false}" = "true" ] && KEYDB_CMD="${KEYDB_CMD} --tls-port 6380 --tls-cert-file /config/keydb/cert.pem --tls-key-file /config/keydb/key.pem"
+[ "${KEYDB_PROTECTED_MODE:-yes}" = "yes" ] && KEYDB_CMD="${KEYDB_CMD} --protected-mode yes" || KEYDB_CMD="${KEYDB_CMD} --protected-mode no"
 
 # Directory
 KEYDB_CMD="${KEYDB_CMD} --dir /config/keydb/data"

@@ -460,6 +460,7 @@ Control KeyDB's behavior without editing config files:
 | `KEYDB_MAX_MEMORY_POLICY` | `allkeys-lru` | Eviction policy when maxmemory reached |
 | `KEYDB_PASSWORD` | *(unset)* | Optional AUTH password for client connections |
 | `KEYDB_TLS_ENABLED` | `false` | Enable TLS encryption (requires cert.pem/key.pem) |
+| `KEYDB_PROTECTED_MODE` | `yes` | Enable protected mode (restricts external connections without auth) |
 | `KEYDB_LOGLEVEL` | `notice` | Log level: debug, verbose, notice, warning |
 | `KEYDB_AOF_ENABLED` | `no` | Enable AOF persistence |
 | `KEYDB_AOF_FSYNC` | `everysec` | AOF fsync policy: always, everysec, no |

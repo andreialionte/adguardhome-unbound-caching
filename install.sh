@@ -320,6 +320,9 @@ KEYDB_MAX_MEMORY_POLICY=allkeys-lru
 # Enable TLS encryption (requires cert.pem and key.pem in config/keydb/)
 # KEYDB_TLS_ENABLED=false
 
+# Optional: Protected mode (yes/no) - restricts external connections without auth
+# KEYDB_PROTECTED_MODE=yes
+
 # ============================================================================
 # Optional Advanced Settings
 # ============================================================================

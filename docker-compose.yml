@@ -39,6 +39,7 @@ services:
       # Optional Security
       KEYDB_PASSWORD: "${KEYDB_PASSWORD:-}"
       KEYDB_TLS_ENABLED: "${KEYDB_TLS_ENABLED:-false}"
+      KEYDB_PROTECTED_MODE: "${KEYDB_PROTECTED_MODE:-yes}"
       
       # Optional Advanced
       KEYDB_LOGLEVEL: "${KEYDB_LOGLEVEL:-notice}"
