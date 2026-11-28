@@ -78,9 +78,13 @@ ARG TARGETARCH
 
 WORKDIR /build
 
+# Copy KeyDB source from build context
+COPY keydb-source /build/keydb
+
 # Install build dependencies for KeyDB
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
+    ca-certificates \
     build-essential \
     cmake \
     nasm \
@@ -103,9 +107,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dos2unix \
     && rm -rf /var/lib/apt/lists/*
 
-# Clone and build KeyDB
-RUN git clone https://github.com/andreialionte/keydb.git /build/keydb && \
-    cd /build/keydb && \
+# Initialize submodules and build KeyDB
+RUN cd /build/keydb && \
     git submodule update --init --recursive && \
     find . -path ./.git -prune -o -type f \
       \( -name "*.sh" -o -name "Makefile*" -o -name "*.mk" -o -name "configure*" -o -name "*.in" -o -name "*.asm" \) \

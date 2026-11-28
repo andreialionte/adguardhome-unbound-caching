@@ -8,7 +8,7 @@ mkdir -p /config/keydb /config/keydb/data /config/unbound /config/unbound/unboun
 chmod 755 /opt/adguardhome/work
 
 # --- 2. Copy/Merge default configurations ---
-if [ -z "$(ls -A /config/keydb 2>/dev/null)" ]; then
+if [ ! -f "/config/keydb/keydb.conf" ]; then
   echo "Initializing default KeyDB configuration files..."
   mkdir -p /config/keydb
   cp /config_default/keydb/keydb.conf /config/keydb/keydb.conf
