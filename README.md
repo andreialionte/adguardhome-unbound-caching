@@ -1,10 +1,10 @@
-# 🚀 AdGuard Home + Unbound + Garnet
+# 🚀 AdGuard Home + Unbound + KeyDB
 
-![Docker Pulls](https://img.shields.io/docker/pulls/imthai/adguardhome-unbound-garnet)
-![Docker Stars](https://img.shields.io/docker/stars/imthai/adguardhome-unbound-garnet)
+![Docker Pulls](https://img.shields.io/docker/pulls/andreialionte/adguardhome-unbound-caching)
+![Docker Stars](https://img.shields.io/docker/stars/andreialionte/adguardhome-unbound-caching)
 ![Multi-Arch](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-blue)
 
-A Docker container combining [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome), [Unbound](https://unbound.docs.nlnetlabs.nl/en/latest/) with DNS prefetching, and [Garnet](https://microsoft.github.io/garnet/) (Microsoft's high-performance cache store) as an ultra-fast in-memory caching layer — built for speed, privacy, and enterprise-grade performance.
+A Docker container combining [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome), [Unbound](https://unbound.docs.nlnetlabs.nl/en/latest/) with DNS prefetching, and [KeyDB](https://github.com/andreialionte/keydb) (a high-performance Redis fork with multithreading) as an ultra-fast in-memory caching layer — built for speed, privacy, and enterprise-grade performance.
 
 This image is **multi-architecture**, providing native support for both **amd64** (PCs, Unraid servers) and **arm64** (Raspberry Pi, Apple M-series, Kubernetes) platforms.
 
@@ -17,14 +17,14 @@ This image is **multi-architecture**, providing native support for both **amd64*
 - **Lower Latency**: Reduces delays caused by DNS lookups, especially useful for latency-sensitive applications
 - **Better Network Performance**: Prefetched responses are immediately available, reducing wait times
 
-### 🧠 Benefits of Using Garnet (Not Redis):
-- **Ultra-High Performance**: Sub-millisecond cache lookups via RESP protocol (faster than Redis for DNS workloads)
-- **Memory Efficient**: Smart index sizing with revivification (K keys = K × 16 bytes) prevents cache bloat
-- **Automatic Recovery**: Revivification engine automatically recovers freed space from expired entries
-- **Optional Storage Tier**: Extend cache beyond RAM via optional disk-backed tiering
-- **Enterprise-Grade**: Built by Microsoft for production workloads with extreme reliability
-- **Unix Socket Support**: Native Unix domain socket support (v2.2.12+) bypasses TCP stack overhead for local communication
-- **Modern .NET**: Cross-platform, no GC overhead, runs on Linux and Windows
+### 🧠 Benefits of Using KeyDB (Not Redis):
+- **Multithreaded Architecture**: KeyDB uses multiple threads for network I/O and command processing, significantly outperforming Redis on multi-core systems
+- **Ultra-High Performance**: Sub-millisecond cache lookups via RESP protocol
+- **Flash/SSD Optimized**: Better performance on modern storage with async I/O
+- **Active-Active Replication**: Built-in multi-master replication (though not used in single-node DNS caching)
+- **FLASH/rocksdb Support**: Optional storage backend for larger-than-memory datasets
+- **Unix Socket Support**: Native Unix domain socket support bypasses TCP stack overhead for local communication
+- **Redis Compatible**: Drop-in replacement for Redis with full protocol compatibility
 
 ### 🛡️ Security: Docker Hardened Image (DHI)
 This image is built upon **Docker Hardened Images (DHI)**, providing enterprise-grade security:
@@ -41,13 +41,13 @@ This container is pre-optimized for high-throughput, low-latency DNS resolution:
 
 | Metric | Value | Note |
 |--------|-------|------|
-| **Cache Latency** | <1ms | From Garnet in-memory cache via Unix socket |
-| **Index Lookup** | O(1) | Hash table with revivification |
-| **Memory Efficiency** | 16 bytes/key | Formula: K keys = K × 16 bytes |
-| **Default Memory** | 128MB | Configurable via GARNET_MEMORY_SIZE |
+| **Cache Latency** | <1ms | From KeyDB in-memory cache via Unix socket |
+| **Index Lookup** | O(1) | Hash table with LRU eviction |
+| **Memory Efficiency** | ~72 bytes/key | Formula: K keys = K × ~72 bytes |
+| **Default Memory** | 128MB | Configurable via KEYDB_MEMORY_SIZE |
 | **Unbound Slabs** | 4 | Matches num-threads to reduce lock contention |
-| **Protocol** | RESP (Redis) | Native Garnet support over Unix socket + TCP |
-| **Transport** | Unix Socket + TCP | `/tmp/garnet.sock` (primary) + `127.0.0.1:6379` (redis-cli) |
+| **Protocol** | RESP (Redis) | Native KeyDB support over Unix socket + TCP |
+| **Transport** | Unix Socket + TCP | `/tmp/keydb.sock` (primary) + `127.0.0.1:6379` (redis-cli) |
 | **Typical Latency** | 30-40ms | Average (includes recursive lookups) |
 
 > [!TIP]
@@ -88,8 +88,8 @@ curl -fsSL https://raw.githubusercontent.com/andreialionte/adguardhome-unbound-c
 - ✅ Downloads all files from GitHub
 - ✅ Creates folder structure at `~/adguard-unbound-caching`
 - ✅ Generates `.env` with sensible defaults
-- ✅ **Builds Docker image** (compiles Garnet + Unbound + AdGuard)
-- ✅ **Starts all services** (Garnet, Unbound, AdGuard)
+- ✅ **Builds Docker image** (compiles KeyDB + Unbound + AdGuard)
+- ✅ **Starts all services** (KeyDB, Unbound, AdGuard)
 - ✅ Services are LIVE and READY immediately
 
 **That's it! Everything is running:**
@@ -163,11 +163,10 @@ cp .env.example .env
 cat .env
 ```
 
-The `.env` file contains Garnet tuning parameters:
+The `.env` file contains KeyDB tuning parameters:
 ```bash
-GARNET_MEMORY_SIZE=128m         # Total cache memory
-GARNET_INDEX_SIZE=16m           # Starting index size
-GARNET_INDEX_MAX_SIZE=64m       # Maximum index size
+KEYDB_MEMORY_SIZE=128m         # Total cache memory
+KEYDB_MAX_MEMORY_POLICY=allkeys-lru  # Eviction policy
 ```
 
 **Step 3: Customize (Optional)**
@@ -183,7 +182,7 @@ nano docker-compose.yml
 ```
 
 **Common customizations:**
-- Change `GARNET_MEMORY_SIZE` for different cache sizes (128m, 256m, 512m, 1g)
+- Change `KEYDB_MEMORY_SIZE` for different cache sizes (128m, 256m, 512m, 1g)
 - Modify `ports:` section in docker-compose.yml to change DNS/Web UI ports
 - Adjust `deploy.resources.limits` in docker-compose.yml for system resources
 
@@ -269,7 +268,7 @@ docker compose up -d --build
 
 ```bash
 # Build image manually
-docker build -t adguard-unbound-garnet:latest .
+docker build -t adguard-unbound-caching:latest .
 
 # Create config directory
 mkdir -p ~/adguard-config
@@ -282,10 +281,9 @@ docker run -d \
   -p 53:53/udp \
   -p 3000:3000/tcp \
   -v ~/adguard-config:/config \
-  -e GARNET_MEMORY_SIZE=128m \
-  -e GARNET_INDEX_SIZE=16m \
-  -e GARNET_INDEX_MAX_SIZE=64m \
-  adguard-unbound-garnet:latest
+  -e KEYDB_MEMORY_SIZE=128m \
+  -e KEYDB_MAX_MEMORY_POLICY=allkeys-lru \
+  adguard-unbound-caching:latest
 
 # View logs
 docker logs -f adguard-dns
@@ -349,8 +347,8 @@ kind: ConfigMap
 metadata:
   name: dns-config
 data:
-  GARNET_MEMORY_SIZE: "256m"
-  GARNET_INDEX_SIZE: "32m"
+  KEYDB_MEMORY_SIZE: "256m"
+  KEYDB_MAX_MEMORY_POLICY: "allkeys-lru"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -441,47 +439,49 @@ config/
 ├── unbound/                  # Unbound recursive resolver
 │   ├── unbound.conf          # Main configuration
 │   └── unbound.conf.d/
-│       ├── cache.conf        # Garnet cachedb backend (AUTO-GENERATED)
+│       ├── cache.conf        # KeyDB cachedb backend (AUTO-GENERATED)
 │       ├── adguard.conf      # AdGuard Home integration
 │       └── ...
-└── garnet/                   # Garnet in-memory cache
-    ├── redis.conf            # Garnet server configuration
-    ├── data/                 # Checkpoint and data files
-    └── (optional) cert.pfx   # TLS certificate
+└── keydb/                    # KeyDB in-memory cache
+    ├── keydb.conf            # KeyDB server configuration
+    ├── data/                 # RDB and AOF files
+    └── (optional) cert.pem   # TLS certificate
 ```
 
 **First Run**: After starting, AdGuard Home will auto-generate `AdGuardHome.yaml` and create necessary directories.
 
 ### 🔧 Environment Variables
 
-Control Garnet's behavior without editing config files:
+Control KeyDB's behavior without editing config files:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `GARNET_MEMORY_SIZE` | `128m` | Total memory for Garnet cache (e.g., `256m`, `1g`) |
-| `GARNET_INDEX_SIZE` | `16m` | Initial hash table index size (grows to MAX_SIZE) |
-| `GARNET_INDEX_MAX_SIZE` | `64m` | Maximum index size before key eviction (LRU) |
-| `GARNET_PASSWORD` | *(unset)* | Optional AUTH password for client connections |
-| `GARNET_TLS_ENABLED` | `false` | Enable TLS encryption (requires cert.pfx) |
+| `KEYDB_MEMORY_SIZE` | `128m` | Total memory for KeyDB cache (e.g., `256m`, `1g`) |
+| `KEYDB_MAX_MEMORY_POLICY` | `allkeys-lru` | Eviction policy when maxmemory reached |
+| `KEYDB_PASSWORD` | *(unset)* | Optional AUTH password for client connections |
+| `KEYDB_TLS_ENABLED` | `false` | Enable TLS encryption (requires cert.pem/key.pem) |
+| `KEYDB_LOGLEVEL` | `notice` | Log level: debug, verbose, notice, warning |
+| `KEYDB_AOF_ENABLED` | `no` | Enable AOF persistence |
+| `KEYDB_AOF_FSYNC` | `everysec` | AOF fsync policy: always, everysec, no |
 
 **Set via .env file:**
 
 ```bash
 # .env
-GARNET_MEMORY_SIZE=256m
-GARNET_INDEX_SIZE=32m
-GARNET_INDEX_MAX_SIZE=128m
-GARNET_PASSWORD=your-secure-password-here
-GARNET_TLS_ENABLED=false
+KEYDB_MEMORY_SIZE=256m
+KEYDB_MAX_MEMORY_POLICY=allkeys-lru
+KEYDB_PASSWORD=your-secure-password-here
+KEYDB_TLS_ENABLED=false
+KEYDB_LOGLEVEL=notice
+KEYDB_AOF_ENABLED=no
 ```
 
 **Or via docker-compose.yml:**
 
 ```yaml
 environment:
-  GARNET_MEMORY_SIZE: "512m"
-  GARNET_INDEX_SIZE: "64m"
-  GARNET_INDEX_MAX_SIZE: "256m"
+  KEYDB_MEMORY_SIZE: "512m"
+  KEYDB_MAX_MEMORY_POLICY: "allkeys-lru"
 ```
 
 ### 💾 Memory Sizing Guide
@@ -489,43 +489,43 @@ environment:
 Estimate total memory needed for DNS caching:
 
 ```
-Total Memory = Log Memory + Index Memory
+Total Memory = Cache Memory + Overhead
 
-Log Memory   = 128m (default, for actual cached DNS records)
-Index Memory = K × 16 bytes (K = number of cached entries)
+Cache Memory   = KEYDB_MEMORY_SIZE (for actual cached DNS records)
+Overhead       = K × ~72 bytes (K = number of cached entries)
 
 Example: 10 million cached DNS entries
-Index = 10,000,000 × 16 bytes = 160MB
-Total = 128m + 160m = 288MB
-→ Recommend setting GARNET_MEMORY_SIZE=512m for safety margin
+Overhead = 10,000,000 × 72 bytes = 720MB
+Total    = 128m + 720m = ~848MB
+→ Recommend setting KEYDB_MEMORY_SIZE=2g for safety margin
 ```
 
 **Sizing for Different Scenarios:**
 
-| Scenario | Keys | Index | Log | Total | GARNET_MEMORY_SIZE |
-|----------|------|-------|-----|-------|-------------------|
-| Small Home | 100K | 1.6m | 128m | 130m | 256m |
-| Large Home | 1M | 16m | 128m | 144m | 512m |
-| Small Business | 5M | 80m | 128m | 208m | 512m |
-| Large Business | 10M | 160m | 128m | 288m | 1024m |
-| Enterprise | 50M | 800m | 128m | 928m | 2g |
+| Scenario | Keys | Overhead | Cache | Total | KEYDB_MEMORY_SIZE |
+|----------|------|----------|-------|-------|-------------------|
+| Small Home | 100K | 7MB | 128m | 135m | 256m |
+| Large Home | 1M | 72m | 128m | 200m | 512m |
+| Small Business | 5M | 360m | 128m | 488m | 1g |
+| Large Business | 10M | 720m | 128m | 848m | 2g |
+| Enterprise | 50M | 3.6g | 128m | 3.7g | 8g |
 
 ### 🔒 Security Configuration
 
-#### Enable Garnet Authentication
+#### Enable KeyDB Authentication
 
 ```bash
 # Generate a strong password (Linux/macOS)
 openssl rand -base64 32
 
 # Update .env
-GARNET_PASSWORD="SomeSecurePassword_Here_MinimumLength"
+KEYDB_PASSWORD="SomeSecurePassword_Here_MinimumLength"
 
 # Verify in container logs
 docker compose logs | grep "AUTH enabled"
 ```
 
-#### Enable Garnet TLS
+#### Enable KeyDB TLS
 
 ```bash
 # Generate self-signed certificate (requires OpenSSL)
@@ -533,19 +533,19 @@ docker compose logs | grep "AUTH enabled"
 openssl genrsa -out key.pem 2048
 openssl req -new -x509 -key key.pem -out cert.pem -days 365
 
-# Convert to PKCS12 (.pfx format)
-openssl pkcs12 -export -in cert.pem -inkey key.pem -out config/garnet/cert.pfx -name "garnet"
+# Copy to config/keydb/
+cp cert.pem key.pem config/keydb/
 
 # Update .env
-GARNET_TLS_ENABLED=true
+KEYDB_TLS_ENABLED=true
 ```
 
 #### Docker Network Isolation
 
-Restrict Garnet to internal container access only (default behavior):
+Restrict KeyDB to internal container access only (default behavior):
 
 ```yaml
-# docker-compose.yml - Garnet port NOT exposed
+# docker-compose.yml - KeyDB port NOT exposed
 ports:
   - "53:53/tcp"           # DNS (exposed)
   - "53:53/udp"           # DNS (exposed)
@@ -585,9 +585,8 @@ services:
     env_file:
       - .env
     environment:
-      GARNET_MEMORY_SIZE: "${GARNET_MEMORY_SIZE:-128m}"
-      GARNET_INDEX_SIZE: "${GARNET_INDEX_SIZE:-16m}"
-      GARNET_INDEX_MAX_SIZE: "${GARNET_INDEX_MAX_SIZE:-64m}"
+      KEYDB_MEMORY_SIZE: "${KEYDB_MEMORY_SIZE:-128m}"
+      KEYDB_MAX_MEMORY_POLICY: "${KEYDB_MAX_MEMORY_POLICY:-allkeys-lru}"
     
     # Resource limits (adjust for your system)
     deploy:
@@ -643,17 +642,17 @@ curl http://localhost:3000/api/status | jq .
 docker compose ps
 ```
 
-### Verify Garnet Connection
+### Verify KeyDB Connection
 
 ```bash
-# Test Garnet from inside container (TCP for redis-cli)
+# Test KeyDB from inside container (TCP for redis-cli)
 docker exec adguard-unbound-caching redis-cli ping
 # Should respond: PONG
 
-# Test Garnet via Unix socket (faster)
-docker exec adguard-unbound-caching redis-cli -s /tmp/garnet.sock ping
+# Test KeyDB via Unix socket (faster)
+docker exec adguard-unbound-caching redis-cli -s /tmp/keydb.sock ping
 
-# View Garnet stats
+# View KeyDB stats
 docker exec adguard-unbound-caching redis-cli INFO stats | head -20
 
 # View memory usage
@@ -682,14 +681,14 @@ docker compose logs --tail=100
 # Monitor DNS query latency
 docker compose logs -f | grep "query_latency"
 
-# Check Garnet cache hit ratio
+# Check KeyDB cache hit ratio
 docker exec adguard-unbound-caching redis-cli INFO stats | grep -E "keyspace_hits|keyspace_misses"
 
 # Memory usage trend (collect over time)
 watch -n 5 'docker exec adguard-unbound-caching redis-cli INFO memory | grep used_memory'
 
-# Garnet-specific stats (revivification, index, etc.)
-docker exec adguard-unbound-caching redis-cli INFO garnet
+# KeyDB-specific stats (multithreading, replication, etc.)
+docker exec adguard-unbound-caching redis-cli INFO keydb
 ```
 
 ### Common Issues & Solutions
@@ -697,47 +696,47 @@ docker exec adguard-unbound-caching redis-cli INFO garnet
 #### ✗ DNS queries not resolving
 
 ```bash
-# Check if Unbound can reach Garnet
+# Check if Unbound can reach KeyDB
 docker exec adguard-unbound-caching unbound-checkconf
 
 # Test DNS directly
 docker exec adguard-unbound-caching nslookup -server 127.0.0.1 google.com
 ```
 
-**Solution**: Verify Garnet is running and accessible on Unix socket `/tmp/garnet.sock`
+**Solution**: Verify KeyDB is running and accessible on Unix socket `/tmp/keydb.sock`
 
 #### ✗ High memory usage
 
 ```bash
-# Check Garnet stats
+# Check KeyDB stats
 docker exec adguard-unbound-caching redis-cli INFO memory
 
 # Review cache size
 docker exec adguard-unbound-caching redis-cli DBSIZE
 ```
 
-**Solution**: Reduce `GARNET_MEMORY_SIZE` or enable read-write cache eviction policy
+**Solution**: Reduce `KEYDB_MEMORY_SIZE` or adjust `KEYDB_MAX_MEMORY_POLICY`
 
-#### ✗ Garnet authentication fails
+#### ✗ KeyDB authentication fails
 
 ```bash
 # Verify password set
-grep GARNET_PASSWORD .env
+grep KEYDB_PASSWORD .env
 
 # Test AUTH inside container
 docker exec adguard-unbound-caching redis-cli AUTH your-password ping
 ```
 
-**Solution**: Ensure `GARNET_PASSWORD` matches in all configs
+**Solution**: Ensure `KEYDB_PASSWORD` matches in all configs
 
 #### ✗ TLS certificate errors
 
 ```bash
 # Verify certificate exists
-docker exec adguard-unbound-caching ls -la /config/garnet/cert.pfx
+docker exec adguard-unbound-caching ls -la /config/keydb/cert.pem
 
 # Check certificate validity
-openssl pkcs12 -in config/garnet/cert.pfx -nokeys -info
+openssl x509 -in config/keydb/cert.pem -text -noout
 ```
 
 **Solution**: Regenerate certificate if expired
@@ -780,45 +779,34 @@ After starting:
 
 ---
 
-## 📈 Garnet Performance Tuning
+## 📈 KeyDB Performance Tuning
 
 ### Memory Tiers (Advanced)
 
-Garnet supports memory-only and hybrid (disk-backed) modes:
+KeyDB supports memory-only and AOF persistence modes:
 
 ```bash
 # Memory-only mode (default, fastest for DNS)
-GARNET_MEMORY_SIZE=512m
+KEYDB_MEMORY_SIZE=512m
+KEYDB_AOF_ENABLED=no
 
-# Hybrid mode (disk-backed, scales to billions of keys)
-# Requires: --storage-tier true in entrypoint.sh
+# With AOF persistence (better durability, slightly slower)
+KEYDB_MEMORY_SIZE=512m
+KEYDB_AOF_ENABLED=yes
+KEYDB_AOF_FSYNC=everysec
 ```
 
-### Index Sizing (Advanced)
+### Multithreading (KeyDB Advantage)
 
-The index hash table grows dynamically:
+KeyDB uses multiple threads for network I/O and command processing:
 
 ```
-Initial: GARNET_INDEX_SIZE (e.g., 16m)
-    ↓ (as keys added and hash density increases)
-Maximum: GARNET_INDEX_MAX_SIZE (e.g., 64m)
-    ↓ (if exceeded, LRU eviction begins)
+KeyDB Threads = CPU cores (auto-detected)
+Network I/O   = Dedicated thread pool
+Command Proc  = Multiple worker threads
 ```
 
-**Formula for DNS workload:**
-```
-Expected Max Keys = (max cache entries you want)
-Required Index    = Expected Max Keys × 16 bytes
-
-GARNET_INDEX_SIZE      = Required Index / 2  # Start at half
-GARNET_INDEX_MAX_SIZE  = Required Index × 2  # Allow growth
-```
-
-### Revivification (Automatic Memory Recovery)
-
-Garnet automatically recovers freed memory using power-of-2 bins. This is particularly effective for DNS workloads where entries expire uniformly.
-
-No configuration needed—enabled by default.
+This provides significant performance gains over single-threaded Redis on multi-core systems.
 
 ---
 
@@ -869,7 +857,7 @@ docker compose down -v
 
 We provide pre-built multi-arch images on:
 
-- **Docker Hub**: `imthai/adguardhome-unbound-garnet:latest`
+- **Docker Hub**: `andreialionte/adguardhome-unbound-caching:latest`
   - Platforms: `linux/amd64`, `linux/arm64`
 
 > [!NOTE]
@@ -913,18 +901,18 @@ Main Unbound settings:
 
 ### cache.conf
 
-Garnet caching backend (auto-generated):
+KeyDB caching backend (auto-generated):
 
 ```conf
 cachedb:
     backend: redis
     cachedb-no-store: no
-    redis-server-path: /tmp/garnet.sock
+    redis-server-path: /tmp/keydb.sock
     redis-timeout: 100
     cachedb-no-store: no
 ```
 
-### redis.conf (Garnet Configuration)
+### keydb.conf (KeyDB Configuration)
 
 Pre-tuned for DNS workload:
 
@@ -935,9 +923,9 @@ maxmemory 128mb
 maxmemory-policy allkeys-lru
 daemonize no
 loglevel notice
-dir /config/garnet/data
+dir /config/keydb/data
 # Unix socket configured via entrypoint.sh command line
-# --unixsocket /tmp/garnet.sock --unixsocketperm 777
+# --unixsocket /tmp/keydb.sock --unixsocketperm 777
 ```
 
 ---
@@ -963,13 +951,13 @@ MIT License - See [LICENSE](LICENSE) file
 
 - [AdGuard Home](https://github.com/AdguardTeam/AdGuardHome) - DNS filtering
 - [Unbound](https://nlnetlabs.nl/projects/unbound/about/) - Recursive DNS
-- [Garnet](https://github.com/microsoft/garnet) - Cache store by Microsoft
+- [KeyDB](https://github.com/andreialionte/keydb) - High-performance Redis fork with multithreading
 - [Docker Hardened Images](https://dhi.io/) - Base image security
 
 ---
 
-**Last Updated**: November 2025  
+**Last Updated**: November 2026  
 **Multi-Arch**: ✅ amd64, ✅ arm64  
 **Docker Min Version**: 20.10+  
 **Docker Compose Version**: 2.0+  
-**Garnet Version**: v2.2.12  
+**KeyDB Version**: Latest from https://github.com/andreialionte/keydb

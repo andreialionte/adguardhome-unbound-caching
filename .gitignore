@@ -1,7 +1,6 @@
 # Configuration and runtime files
 config/AdGuardHome/AdGuardHome.yaml
-config/garnet/data/
-config/garnet/checkpoints/
+config/keydb/data/
 config/userfilters/
 
 # IDE and editor files

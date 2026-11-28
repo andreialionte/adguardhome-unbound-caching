@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# AdGuard Home + Unbound + Garnet - Installation Script
+# AdGuard Home + Unbound + KeyDB - Installation Script
 #
 # This script installs the complete DNS + caching stack with Docker Compose.
 # It follows the same patterns as the official AdGuard Home installer.
@@ -55,7 +55,7 @@ is_command() {
 # Function usage prints the note about how to use the script.
 usage() {
 	cat <<'USAGE' 1>&2
-install.sh: AdGuard Home + Unbound + Garnet Installer (Plug & Play)
+install.sh: AdGuard Home + Unbound + KeyDB Installer (Plug & Play)
 
 This script downloads, builds, and starts the complete DNS + caching stack.
 By the time it finishes, everything is RUNNING and ready to use!
@@ -76,7 +76,7 @@ What it does:
   1. Downloads all files from GitHub
   2. Creates folder structure
   3. Builds the Docker image
-  4. Starts all services (Garnet, Unbound, AdGuard)
+  4. Starts all services (KeyDB, Unbound, AdGuard)
   5. Services are immediately accessible
 
 Examples:
@@ -188,8 +188,7 @@ setup_directories() {
 	mkdir -m 0700 -p "$out_dir"
 	mkdir -m 0700 -p "$out_dir/config/AdGuardHome"
 	mkdir -m 0700 -p "$out_dir/config/unbound/unbound.conf.d"
-	mkdir -m 0700 -p "$out_dir/config/garnet/data"
-	mkdir -m 0700 -p "$out_dir/config/garnet/checkpoints"
+	mkdir -m 0700 -p "$out_dir/config/keydb/data"
 	mkdir -m 0700 -p "$out_dir/config/userfilters"
 
 	log 'directory structure created successfully'
@@ -254,7 +253,7 @@ download_files() {
 		.gitignore
 		.env.example
 		config/AdGuardHome/AdGuardHome.yaml
-		config/garnet/redis.conf
+		config/keydb/keydb.conf
 		config/unbound/unbound.conf
 		config/unbound/unbound.conf.d/cache.conf
 		config/unbound/unbound.conf.d/dnssec.conf
@@ -301,41 +300,41 @@ create_env_file() {
 
 	cat >"$out_dir/.env" <<'EOF'
 # ============================================================================
-# Garnet Cache Configuration
+# KeyDB Cache Configuration
 # ============================================================================
 # Adjust these values based on your DNS cache requirements
 
-# Total memory allocated to Garnet cache (128m, 256m, 512m, 1g, etc.)
-GARNET_MEMORY_SIZE=128m
+# Total memory allocated to KeyDB cache (128m, 256m, 512m, 1g, etc.)
+KEYDB_MEMORY_SIZE=128m
 
-# Initial index hash table size (grows up to GARNET_INDEX_MAX_SIZE)
-GARNET_INDEX_SIZE=16m
-
-# Maximum index size before automatic LRU eviction
-GARNET_INDEX_MAX_SIZE=64m
+# Eviction policy for DNS cache (LRU is optimal for DNS)
+KEYDB_MAX_MEMORY_POLICY=allkeys-lru
 
 # ============================================================================
 # Optional Security Settings
 # ============================================================================
 
 # Enable password authentication (uncomment to use)
-# GARNET_PASSWORD=your-secure-password-here
+# KEYDB_PASSWORD=your-secure-password-here
 
-# Enable TLS encryption (requires cert.pfx in config/garnet/)
-# GARNET_TLS_ENABLED=false
+# Enable TLS encryption (requires cert.pem and key.pem in config/keydb/)
+# KEYDB_TLS_ENABLED=false
 
 # ============================================================================
 # Optional Advanced Settings
 # ============================================================================
 
 # Log level (debug, verbose, notice, warning)
-GARNET_LOGLEVEL=notice
+KEYDB_LOGLEVEL=notice
 
-# Enable storage tier for larger-than-memory datasets (requires disk space)
-# GARNET_STORAGE_TIER=false
-
-# Checkpoint directory for persistence
-# GARNET_CHECKPOINT_DIR=/config/garnet/checkpoints
+# Persistence Settings
+KEYDB_SAVE_900_1=yes
+KEYDB_SAVE_300_10=yes
+KEYDB_SAVE_60_10000=yes
+KEYDB_RDB_COMPRESSION=yes
+KEYDB_RDB_CHECKSUM=yes
+KEYDB_AOF_ENABLED=no
+KEYDB_AOF_FSYNC=everysec
 EOF
 
 	log '.env file created'
@@ -451,7 +450,7 @@ Installation directory: $out_dir
 Services are now RUNNING:
   ✓ AdGuard Home      (Web UI + DNS)
   ✓ Unbound           (Recursive resolver)
-  ✓ Garnet            (In-memory cache)
+  ✓ KeyDB             (In-memory cache)
 
 Access services immediately:
 
@@ -484,7 +483,7 @@ Configuration files:
 Documentation:
 
   • Project:     $REPO_URL
-  • Garnet:      https://microsoft.github.io/garnet/
+  • KeyDB:       https://github.com/andreialionte/keydb
   • Unbound:     https://unbound.docs.nlnetlabs.nl/
   • AdGuard:     https://adguard.com/en/adguard-home/overview.html
 
@@ -498,7 +497,7 @@ EOF
 # ============================================================================
 
 main() {
-	echo 'starting AdGuard Home + Unbound + Garnet installation'
+	echo 'starting AdGuard Home + Unbound + KeyDB installation'
 
 	# Parse command-line arguments
 	parse_opts "$@"

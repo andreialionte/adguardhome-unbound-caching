@@ -55,5 +55,5 @@ jobs:
             AGH_VERSION=${{ env.TAG_VALUE }}
             
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-garnet:${{ env.TAG_VALUE }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-garnet:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:${{ env.TAG_VALUE }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:latest

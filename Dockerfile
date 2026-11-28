@@ -70,9 +70,57 @@ RUN set -eux; \
     ls -la /build/agh
 
 #############################################
-# Stage 3: Runtime (Garnet Noble base + Unbound + AdGuard)
+# Stage 3: Build KeyDB
 #############################################
-FROM ghcr.io/microsoft/garnet-noble:latest AS runtime_base
+FROM ubuntu:24.04 AS keydb_builder
+
+ARG TARGETARCH
+
+WORKDIR /build
+
+# Install build dependencies for KeyDB
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    build-essential \
+    cmake \
+    nasm \
+    autoconf \
+    automake \
+    libtool \
+    pkg-config \
+    uuid-dev \
+    libcurl4-openssl-dev \
+    libbz2-dev \
+    zlib1g-dev \
+    libsnappy-dev \
+    liblz4-dev \
+    libzstd-dev \
+    libgflags-dev \
+    tcl \
+    tcl-tls \
+    libssl-dev \
+    libatomic1 \
+    dos2unix \
+    && rm -rf /var/lib/apt/lists/*
+
+# Clone and build KeyDB
+RUN git clone https://github.com/andreialionte/keydb.git /build/keydb && \
+    cd /build/keydb && \
+    git submodule update --init --recursive && \
+    find . -path ./.git -prune -o -type f \
+      \( -name "*.sh" -o -name "Makefile*" -o -name "*.mk" -o -name "configure*" -o -name "*.in" -o -name "*.asm" \) \
+      -exec dos2unix {} + \
+    && chmod +x src/mkreleasehdr.sh && \
+    make BUILD_TLS=yes MALLOC=jemalloc -j$(nproc) \
+        STD="-std=c++23" \
+        KEYDB_CFLAGS="-O3 -march=x86-64-v3" \
+        KEYDB_CXXFLAGS="-O3 -march=x86-64-v3 -include cstdint" \
+        KEYDB_LDFLAGS="-static-libstdc++ -static-libgcc"
+
+#############################################
+# Stage 4: Runtime (KeyDB + Unbound + AdGuard)
+#############################################
+FROM ubuntu:24.04 AS runtime_base
 
 ARG TARGETARCH
 
@@ -92,6 +140,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libstdc++6 \
     libgcc-s1 \
     passwd \
+    libcurl4-openssl-dev \
+    libbz2-dev \
+    zlib1g-dev \
+    libsnappy-dev \
+    liblz4-dev \
+    libzstd-dev \
+    libgflags-dev \
+    libatomic1 \
+    tcl \
+    tcl-tls \
+    libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Create tini symlink if needed
@@ -99,14 +158,20 @@ RUN ln -sf /usr/bin/tini /sbin/tini
 
 # Create Unbound user and necessary directories
 RUN groupadd --system unbound && useradd --system --gid unbound --no-create-home --shell /usr/sbin/nologin unbound \
-    && mkdir -p /etc/unbound/var /config /config/garnet /config/garnet/data /config/garnet/checkpoints /config/unbound /config/unbound/unbound.conf.d /config/AdGuardHome /opt/adguardhome/work \
+    && mkdir -p /etc/unbound/var /config /config/keydb /config/keydb/data /config/unbound /config/unbound/unbound.conf.d /config/AdGuardHome /opt/adguardhome/work \
     && chown -R unbound:unbound /etc/unbound
 
-# Copy Garnet from Garnet Noble image (includes all dependencies in /app)
-RUN cp -r /app /usr/local/garnet && chmod +x /usr/local/garnet/GarnetServer
+# Copy KeyDB from builder
+COPY --from=keydb_builder /build/keydb/src/keydb-server /usr/local/bin/keydb-server
+COPY --from=keydb_builder /build/keydb/src/keydb-cli /usr/local/bin/keydb-cli
+COPY --from=keydb_builder /build/keydb/src/keydb-benchmark /usr/local/bin/keydb-benchmark
+COPY --from=keydb_builder /build/keydb/src/keydb-check-rdb /usr/local/bin/keydb-check-rdb
+COPY --from=keydb_builder /build/keydb/src/keydb-check-aof /usr/local/bin/keydb-check-aof
+COPY --from=keydb_builder /build/keydb/src/keydb-sentinel /usr/local/bin/keydb-sentinel
+COPY --from=keydb_builder /build/keydb/src/keydb-diagnostic-tool /usr/local/bin/keydb-diagnostic-tool
 
-# Create garnet symlink for compatibility
-RUN ln -sf /usr/local/garnet/GarnetServer /usr/local/bin/garnet
+# Create keydb symlink for compatibility
+RUN ln -sf /usr/local/bin/keydb-server /usr/local/bin/keydb
 
 # Copy compiled Unbound from builder
 COPY --from=unbound_builder /build/install/usr/sbin/unbound /usr/sbin/unbound

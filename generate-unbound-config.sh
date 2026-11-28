@@ -233,7 +233,7 @@ add_config "UNBOUND_CHROOT" "chroot"
 add_config "UNBOUND_MODULE_CONFIG" "module-config"
 
 # ========================================================================
-# CACHEDB (Garnet/Redis)
+# CACHEDB (KeyDB/Redis)
 # ========================================================================
 # Handled by cache.conf
 
