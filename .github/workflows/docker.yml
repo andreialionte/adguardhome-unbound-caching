@@ -2,33 +2,34 @@ name: Build and Push Multi-Arch Docker Image
 
 on:
   # 1. Manual trigger
-  workflow_dispatch: 
+  workflow_dispatch:
     inputs:
-      tag:
-        description: 'AdGuard Home version tag (e.g., v0.107.73)'
+      agh_version:
+        description: 'AdGuard Home version (e.g., v0.107.73 or "latest")'
         required: true
-        default: 'v0.107.73'
+        default: 'latest'
 
-  # 2. External API trigger
+  # 2. External API trigger (e.g., from release webhook)
   repository_dispatch:
     types: [new_adguardhome_release]
+
+  # 3. Scheduled: check for new AdGuard Home release weekly
+  schedule:
+    - cron: '0 6 * * 1'  # Every Monday 06:00 UTC
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
-      # CORRECTION: docker/ au lieu de actions/
+
       - name: Set up QEMU (for ARM64 emulation)
         uses: docker/setup-qemu-action@v3
 
-      # CORRECTION: docker/ au lieu de actions/
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-
 
       # Login to Docker Hub
       - name: Login to Docker Hub
@@ -36,24 +37,36 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
-      
+
+      # Get latest AdGuard Home version if "latest" requested
+      - name: Determine AdGuard Home version
+        id: get_version
+        run: |
+          if [ "${{ github.event.inputs.agh_version || 'latest' }}" = "latest" ] || [ "${{ github.event.client_payload.tag_name }}" = "latest" ]; then
+            LATEST=$(curl -s https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/latest | jq -r .tag_name)
+            echo "version=$LATEST" >> $GITHUB_OUTPUT
+            echo "Using latest AdGuard Home: $LATEST"
+          else
+            echo "version=${{ github.event.inputs.agh_version || github.event.client_payload.tag_name || 'v0.107.73' }}" >> $GITHUB_OUTPUT
+          fi
+
       # Build and push the multi-arch image
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v5
-        
+
         env:
-          TAG_VALUE: ${{ github.event.client_payload.tag_name || github.event.inputs.tag || 'v0.107.73' }}
-        
+          AGH_VERSION: ${{ steps.get_version.outputs.version }}
+
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          
+
           build-args: |
-            AGH_VERSION=${{ env.TAG_VALUE }}
-            
+            AGH_VERSION=${{ env.AGH_VERSION }}
+
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:${{ env.TAG_VALUE }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:${{ env.AGH_VERSION }}
             ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:latest

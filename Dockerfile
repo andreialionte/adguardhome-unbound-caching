@@ -50,16 +50,20 @@ RUN set -eux; \
 #############################################
 FROM ubuntu:24.04 AS agh_downloader
 
-ARG AGH_VERSION=v0.107.73
+ARG AGH_VERSION=latest
 ARG TARGETARCH
 
 WORKDIR /build
 
-RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
-    VERSION="${AGH_VERSION}"; \
+    if [ "${AGH_VERSION}" = "latest" ]; then \
+        VERSION=$(wget -qO- https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/latest | jq -r .tag_name); \
+    else \
+        VERSION="${AGH_VERSION}"; \
+    fi; \
     ARCH="${TARGETARCH}"; \
     echo "Downloading AdGuard Home version: ${VERSION} for ${ARCH}"; \
     URL="https://github.com/AdguardTeam/AdGuardHome/releases/download/${VERSION}/AdGuardHome_linux_${ARCH}.tar.gz"; \
