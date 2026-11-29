@@ -190,6 +190,7 @@ COPY --from=unbound_builder /build/install/usr/sbin/unbound /usr/sbin/unbound
 COPY --from=unbound_builder /build/install/usr/sbin/unbound-anchor /usr/sbin/unbound-anchor
 COPY --from=unbound_builder /build/install/usr/sbin/unbound-checkconf /usr/sbin/unbound-checkconf
 COPY --from=unbound_builder /build/install/usr/sbin/unbound-control /usr/sbin/unbound-control
+COPY --from=unbound_builder /build/install/usr/sbin/unbound-host /usr/sbin/unbound-host
 COPY --from=unbound_builder /build/install/usr/lib/libunbound.so* /usr/lib/
 
 # Copy AdGuard Home binary
