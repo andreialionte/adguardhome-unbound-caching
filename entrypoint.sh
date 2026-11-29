@@ -3,6 +3,14 @@ set -e
 
 echo "Starting initialization script..."
 
+# --- 0. Safe defaults (exported so generate-unbound-config.sh inherits them) ---
+# Reachable plain-UDP forwarders so Unbound always resolves out of the box, even
+# when no UNBOUND_FORWARD_ADDR is provided by the host/Dokploy env.
+export UNBOUND_FORWARD_ADDR="${UNBOUND_FORWARD_ADDR:-1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4}"
+# Log to container stdout (stderr) instead of syslog so errors are visible in
+# `docker logs` / Dokploy logs. Set UNBOUND_USE_SYSLOG=yes to revert.
+export UNBOUND_USE_SYSLOG="${UNBOUND_USE_SYSLOG:-no}"
+
 # --- 1. Create necessary directories ---
 mkdir -p /config/keydb /config/keydb/data /config/unbound /config/unbound/unbound.conf.d /config/AdGuardHome /config/userfilters /opt/adguardhome/work
 chmod 755 /opt/adguardhome/work

@@ -162,9 +162,13 @@ add_config "UNBOUND_DOQ_PORT" "doq-port"
 # ========================================================================
 # FORWARD ZONE (Upstream DNS) - Configurable via env
 # ========================================================================
-# Generate forward-queries.conf from env vars
-if [ -n "${UNBOUND_FORWARD_ADDR:-}" ]; then
-  cat > "$CONFIG_D_DIR/forward-queries.conf" << EOF
+# Generate forward-queries.conf from env vars.
+# Always (re)generated so a stale file on the persistent volume (e.g. an old
+# Control D endpoint that is no longer reachable) can never keep Unbound from
+# resolving. When UNBOUND_FORWARD_ADDR is empty, fall back to Cloudflare+Google
+# (plain UDP/TCP, reachable on virtually every network).
+FORWARD_ADDR="${UNBOUND_FORWARD_ADDR:-1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4}"
+cat > "$CONFIG_D_DIR/forward-queries.conf" << EOF
 forward-zone:
     name: "."
     # Configured via UNBOUND_FORWARD_ADDR (comma-separated)
@@ -174,42 +178,21 @@ forward-zone:
     #   UNBOUND_FORWARD_ADDR=76.76.2.40@853#x-hagezi-normal.freedns.controld.com
     #   UNBOUND_FORWARD_ADDR=1.1.1.1,8.8.8.8,9.9.9.9
 EOF
-  oldIFS="$IFS"
-  IFS=','
-  for i in $UNBOUND_FORWARD_ADDR; do
-    [ -n "$i" ] && echo "    forward-addr: $i" >> "$CONFIG_D_DIR/forward-queries.conf"
-  done
-  IFS="$oldIFS"
-  if [ -n "${UNBOUND_FORWARD_TLS_UPSTREAM:-}" ]; then
-    echo "    forward-tls-upstream: yes" >> "$CONFIG_D_DIR/forward-queries.conf"
-  fi
-  if [ -n "${UNBOUND_FORWARD_FIRST:-}" ]; then
-    echo "    forward-first: ${UNBOUND_FORWARD_FIRST}" >> "$CONFIG_D_DIR/forward-queries.conf"
-  else
-    echo "    forward-first: no" >> "$CONFIG_D_DIR/forward-queries.conf"
-  fi
-elif [ ! -f "$CONFIG_D_DIR/forward-queries.conf" ]; then
-  # Default: Cloudflare + Google (plain UDP/TCP, reachable on virtually every
-  # network). These are used only when UNBOUND_FORWARD_ADDR is empty AND no
-  # forward-queries.conf already exists on the persistent volume.
-  cat > "$CONFIG_D_DIR/forward-queries.conf" << 'EOF'
-forward-zone:
-    name: "."
-    # Cloudflare (plain UDP/TCP - works out of the box)
-    forward-addr: 1.1.1.1
-    forward-addr: 1.0.0.1
-    # Google (fallback)
-    forward-addr: 8.8.8.8
-    forward-addr: 8.8.4.4
-
-    # Optional protocols (enable via UNBOUND_FORWARD_ADDR / UNBOUND_FORWARD_TLS_UPSTREAM)
-    # DoT: forward-tls-upstream: yes + forward-addr: 1.1.1.1@853#cloudflare-dns.com
-    # DoH: forward-addr: https://cloudflare-dns.com/dns-query
-    # DoQ: forward-addr: quic://cloudflare-dns.com
-
-    forward-first: no
-EOF
+oldIFS="$IFS"
+IFS=','
+for i in $FORWARD_ADDR; do
+  [ -n "$i" ] && echo "    forward-addr: $i" >> "$CONFIG_D_DIR/forward-queries.conf"
+done
+IFS="$oldIFS"
+if [ -n "${UNBOUND_FORWARD_TLS_UPSTREAM:-}" ]; then
+  echo "    forward-tls-upstream: yes" >> "$CONFIG_D_DIR/forward-queries.conf"
 fi
+if [ -n "${UNBOUND_FORWARD_FIRST:-}" ]; then
+  echo "    forward-first: ${UNBOUND_FORWARD_FIRST}" >> "$CONFIG_D_DIR/forward-queries.conf"
+else
+  echo "    forward-first: no" >> "$CONFIG_D_DIR/forward-queries.conf"
+fi
+echo "Unbound forwarders: $FORWARD_ADDR"
 
 # ========================================================================
 # LOGGING
