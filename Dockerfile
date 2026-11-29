@@ -112,11 +112,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # NOTE: keydb-source is a gitlink without a .gitmodules entry, so a plain
 # `COPY keydb-source` yields an empty directory in CI and the build fails.
 # Cloning here makes the image reproducible from a clean checkout.
-ARG KEYDB_REPO="https://github.com/KeyDB/KeyDB.git"
-ARG KEYDB_COMMIT="8d23da99d188c7a23fcf6590d60f48d8a27e1b92"
+ARG KEYDB_REPO="https://github.com/Snapchat/KeyDB.git"
+ARG KEYDB_COMMIT=""
 RUN git clone "${KEYDB_REPO}" /build/keydb && \
     cd /build/keydb && \
-    (git checkout "${KEYDB_COMMIT}" || echo "WARN: could not checkout ${KEYDB_COMMIT}, using default branch") && \
+    if [ -n "${KEYDB_COMMIT}" ]; then (git checkout "${KEYDB_COMMIT}" || echo "WARN: could not checkout ${KEYDB_COMMIT}, using default branch"); fi && \
     git submodule update --init --recursive && \
     find . -path ./.git -prune -o -type f \
       \( -name "*.sh" -o -name "Makefile*" -o -name "*.mk" -o -name "configure*" -o -name "*.in" -o -name "*.asm" \) \
