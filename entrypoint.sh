@@ -73,6 +73,18 @@ fi
 echo "Generating Unbound configuration from environment variables..."
 /usr/local/bin/generate-unbound-config.sh
 
+# Validate the generated config BEFORE starting anything. A bad config makes
+# unbound exit silently, leaving AdGuard Home with a dead upstream (127.0.0.1:5335)
+# and every DNS query timing out.
+echo "Checking Unbound configuration..."
+if ! /usr/sbin/unbound-checkconf -c /config/unbound/unbound.conf; then
+  echo "FATAL: Unbound configuration is invalid. Not starting services."
+  exit 1
+fi
+
+# Ensure the filters directory exists (AdGuard writes filter files here).
+mkdir -p /config/data/filters
+
 # --- 6. Start Services ---
 echo "Starting KeyDB (Redis-compatible cache) with Unix socket..."
 
@@ -132,6 +144,32 @@ echo "✓ KeyDB is ready on Unix socket /tmp/keydb.sock and TCP 127.0.0.1:6379"
 
 echo "Starting Unbound DNS server..."
 unbound -d -c /config/unbound/unbound.conf &
+UNBOUND_PID=$!
+
+# Wait for Unbound to actually listen on its port. If it died (bad config,
+# missing root.key, port in use, ...) we must fail loudly instead of bringing
+# up AdGuard with a dead upstream.
+echo "Waiting for Unbound to be ready on port ${UNBOUND_PORT:-5335}..."
+UNBOUND_MAX_RETRIES=30
+UNBOUND_RETRY_COUNT=0
+while [ $UNBOUND_RETRY_COUNT -lt $UNBOUND_MAX_RETRIES ]; do
+  if ! kill -0 "$UNBOUND_PID" 2>/dev/null; then
+    echo "ERROR: Unbound process exited during startup. Aborting."
+    exit 1
+  fi
+  if nc -z 127.0.0.1 "${UNBOUND_PORT:-5335}" 2>/dev/null; then
+    break
+  fi
+  UNBOUND_RETRY_COUNT=$((UNBOUND_RETRY_COUNT+1))
+  if [ $UNBOUND_RETRY_COUNT -ge $UNBOUND_MAX_RETRIES ]; then
+    echo "ERROR: Unbound did not start listening after $UNBOUND_MAX_RETRIES retries. Aborting."
+    kill "$UNBOUND_PID" 2>/dev/null || true
+    exit 1
+  fi
+  sleep 1
+done
+
+echo "✓ Unbound is ready on 127.0.0.1:${UNBOUND_PORT:-5335}"
 
 echo "Starting AdGuardHome..."
 exec /opt/AdGuardHome/AdGuardHome -c /config/AdGuardHome/AdGuardHome.yaml -w /config

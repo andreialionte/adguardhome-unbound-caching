@@ -82,9 +82,6 @@ ARG TARGETARCH
 
 WORKDIR /build
 
-# Copy KeyDB source from build context
-COPY keydb-source /build/keydb
-
 # Install build dependencies for KeyDB
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
@@ -111,17 +108,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dos2unix \
     && rm -rf /var/lib/apt/lists/*
 
-# Initialize submodules and build KeyDB
-RUN cd /build/keydb && \
+# Clone KeyDB at build time.
+# NOTE: keydb-source is a gitlink without a .gitmodules entry, so a plain
+# `COPY keydb-source` yields an empty directory in CI and the build fails.
+# Cloning here makes the image reproducible from a clean checkout.
+ARG KEYDB_REPO="https://github.com/KeyDB/KeyDB.git"
+ARG KEYDB_COMMIT="8d23da99d188c7a23fcf6590d60f48d8a27e1b92"
+RUN git clone "${KEYDB_REPO}" /build/keydb && \
+    cd /build/keydb && \
+    (git checkout "${KEYDB_COMMIT}" || echo "WARN: could not checkout ${KEYDB_COMMIT}, using default branch") && \
     git submodule update --init --recursive && \
     find . -path ./.git -prune -o -type f \
       \( -name "*.sh" -o -name "Makefile*" -o -name "*.mk" -o -name "configure*" -o -name "*.in" -o -name "*.asm" \) \
       -exec dos2unix {} + \
     && chmod +x src/mkreleasehdr.sh && \
+    if [ "${TARGETARCH}" = "amd64" ]; then MARCH="-march=x86-64-v3"; else MARCH=""; fi && \
     make BUILD_TLS=yes MALLOC=jemalloc -j$(nproc) \
         STD="-std=c++23" \
-        KEYDB_CFLAGS="-O3 -march=x86-64-v3" \
-        KEYDB_CXXFLAGS="-O3 -march=x86-64-v3 -include cstdint" \
+        KEYDB_CFLAGS="-O3 ${MARCH}" \
+        KEYDB_CXXFLAGS="-O3 ${MARCH} -include cstdint" \
         KEYDB_LDFLAGS="-static-libstdc++ -static-libgcc"
 
 #############################################

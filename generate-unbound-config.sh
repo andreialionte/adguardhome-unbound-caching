@@ -120,7 +120,11 @@ add_config "UNBOUND_MAX_RESPONSE_TTL" "max-response-ttl"
 add_config "UNBOUND_TRUST_ANCHOR_FILE" "trust-anchor-file"
 add_config "UNBOUND_AUTO_TRUST_ANCHOR_FILE" "auto-trust-anchor-file"
 add_config "UNBOUND_TRUST_ANCHOR" "trust-anchor"
-add_config_bool "UNBOUND_DNSSEC" "dnssec"
+# NOTE: there is no "dnssec:" server directive in unbound.conf. DNSSEC is
+# enabled by the "validator" module (see UNBOUND_MODULE_CONFIG) together with
+# a trust anchor (auto-trust-anchor-file in dnssec.conf). Emitting "dnssec: yes"
+# makes unbound-checkconf fail with "unknown keyword: dnssec" and unbound never
+# starts, which leaves AdGuard Home with a dead upstream (127.0.0.1:5335).
 add_config_bool "UNBOUND_HARDEN_DNSSEC_STRIPPED" "harden-dnssec-stripped"
 add_config_bool "UNBOUND_HARDEN_BELOW_NXDOMAIN" "harden-below-nxdomain"
 add_config_bool "UNBOUND_HARDEN_REFERRAL_PATH" "harden-referral-path"
@@ -143,10 +147,8 @@ add_config_bool "UNBOUND_AGGRESSIVE_NSEC" "aggressive-nsec"
 # ========================================================================
 # PRIVACY SETTINGS (DoH, DoQ, DoT)
 # ========================================================================
-add_config_bool "UNBOUND_TLS_UPSTREAM" "tls-upstream"
-add_config "UNBOUND_TLS_CERT_BUNDLE" "tls-cert-bundle"
-add_config "UNBOUND_TLS_CIPHERS" "tls-ciphers"
-add_config "UNBOUND_TLS_CIPHERSUITES" "tls-ciphersuites"
+# NOTE: tls-upstream is emitted once above (TLS/SSL section). Do not emit it
+# again here - duplicate directives are confusing and the last one wins.
 
 # DoH settings
 add_config "UNBOUND_DOH_UPSTREAM" "doh-upstream"
@@ -187,22 +189,24 @@ EOF
     echo "    forward-first: no" >> "$CONFIG_D_DIR/forward-queries.conf"
   fi
 elif [ ! -f "$CONFIG_D_DIR/forward-queries.conf" ]; then
-  # Default: Control D (Hagezi Normal) IPv4/IPv6
+  # Default: Cloudflare + Google (plain UDP/TCP, reachable on virtually every
+  # network). These are used only when UNBOUND_FORWARD_ADDR is empty AND no
+  # forward-queries.conf already exists on the persistent volume.
   cat > "$CONFIG_D_DIR/forward-queries.conf" << 'EOF'
 forward-zone:
     name: "."
-    # Control D (Hagezi Normal) - IPv4/IPv6 plain UDP/TCP
-    forward-addr: 76.76.2.40
-    forward-addr: 76.76.10.40
-    forward-addr: 2606:1a40::40
-    forward-addr: 2606:1a40:1::40
-    
-    # Optional protocols (commented - enable via UNBOUND_FORWARD_ADDR)
-    # DoH: forward-addr: https://freedns.controld.com/x-hagezi-normal
-    # DoQ: forward-addr: quic://x-hagezi-normal.freedns.controld.com
-    # DoT: forward-tls-upstream: yes + forward-addr: 76.76.2.40@853#...
-    # DoH3: forward-addr: https://freedns.controld.com/x-hagezi-normal
-    
+    # Cloudflare (plain UDP/TCP - works out of the box)
+    forward-addr: 1.1.1.1
+    forward-addr: 1.0.0.1
+    # Google (fallback)
+    forward-addr: 8.8.8.8
+    forward-addr: 8.8.4.4
+
+    # Optional protocols (enable via UNBOUND_FORWARD_ADDR / UNBOUND_FORWARD_TLS_UPSTREAM)
+    # DoT: forward-tls-upstream: yes + forward-addr: 1.1.1.1@853#cloudflare-dns.com
+    # DoH: forward-addr: https://cloudflare-dns.com/dns-query
+    # DoQ: forward-addr: quic://cloudflare-dns.com
+
     forward-first: no
 EOF
 fi
@@ -261,6 +265,9 @@ add_config_list "UNBOUND_RPZ" "rpz"
 # ========================================================================
 # INCLUDE DIRECTORIES
 # ========================================================================
-echo "  include: $CONFIG_D_DIR/*.conf" >> "$CONFIG_FILE"
+# MUST be include-toplevel (not include): the files in unbound.conf.d contain
+# top-level clauses (server:, cachedb:, forward-zone:). A plain "include:" would
+# paste them inside the server: clause and break the config.
+echo "  include-toplevel: $CONFIG_D_DIR/*.conf" >> "$CONFIG_FILE"
 
 echo "Unbound configuration generated at $CONFIG_FILE"
