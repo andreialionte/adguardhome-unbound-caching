@@ -77,7 +77,7 @@ echo "Generating Unbound configuration from environment variables..."
 # unbound exit silently, leaving AdGuard Home with a dead upstream (127.0.0.1:5335)
 # and every DNS query timing out.
 echo "Checking Unbound configuration..."
-if ! /usr/sbin/unbound-checkconf -c /config/unbound/unbound.conf; then
+if ! /usr/sbin/unbound-checkconf /config/unbound/unbound.conf; then
   echo "FATAL: Unbound configuration is invalid. Not starting services."
   exit 1
 fi
