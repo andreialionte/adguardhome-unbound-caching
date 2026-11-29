@@ -184,15 +184,28 @@ for i in $FORWARD_ADDR; do
   [ -n "$i" ] && echo "    forward-addr: $i" >> "$CONFIG_D_DIR/forward-queries.conf"
 done
 IFS="$oldIFS"
-if [ -n "${UNBOUND_FORWARD_TLS_UPSTREAM:-}" ]; then
-  echo "    forward-tls-upstream: yes" >> "$CONFIG_D_DIR/forward-queries.conf"
+# Auto-enable DoT when any forward-addr uses @853 and the user did not
+# explicitly set UNBOUND_FORWARD_TLS_UPSTREAM. Without this, Unbound sends
+# plain UDP to port 853 and every query times out.
+FORWARD_TLS="${UNBOUND_FORWARD_TLS_UPSTREAM:-}"
+if [ -z "$FORWARD_TLS" ] && printf '%s' "$FORWARD_ADDR" | grep -q '@853'; then
+  FORWARD_TLS=yes
+  echo "Detected @853 (DoT) forwarders; enabling forward-tls-upstream automatically."
 fi
+case "$FORWARD_TLS" in
+  yes|true|1) echo "    forward-tls-upstream: yes" >> "$CONFIG_D_DIR/forward-queries.conf" ;;
+esac
 if [ -n "${UNBOUND_FORWARD_FIRST:-}" ]; then
   echo "    forward-first: ${UNBOUND_FORWARD_FIRST}" >> "$CONFIG_D_DIR/forward-queries.conf"
 else
   echo "    forward-first: no" >> "$CONFIG_D_DIR/forward-queries.conf"
 fi
 echo "Unbound forwarders: $FORWARD_ADDR"
+# DoT requires a TLS name (addr@853#hostname); a bare IP fails cert validation.
+if printf '%s' "$FORWARD_ADDR" | grep -q '@853' && ! printf '%s' "$FORWARD_ADDR" | grep -q '#'; then
+  echo "WARNING: @853 forwarders without '#hostname' will fail TLS validation."
+  echo "         Use e.g. 76.76.2.40@853#x-hagezi-normal.freedns.controld.com"
+fi
 
 # ========================================================================
 # LOGGING
