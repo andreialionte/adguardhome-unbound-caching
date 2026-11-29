@@ -76,3 +76,4 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:${{ env.AGH_VERSION }}
             ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/adguardhome-unbound-caching:keydb-latest
